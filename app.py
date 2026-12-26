@@ -65,7 +65,9 @@ def render_sources(sources: list):
         else:
             source_label = f"Page {page}"
 
-        snippet = src.page_content[:350].replace("\n", " ").strip()
+        # Collapse every kind of line break: a blank line would end the HTML
+        # block below and let the rest render as Markdown.
+        snippet = " ".join(src.page_content[:350].split())
         # Document text is untrusted: escape it so it can't inject markup.
         st.markdown(
             f'<div class="source-card">'

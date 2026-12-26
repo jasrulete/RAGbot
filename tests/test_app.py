@@ -89,25 +89,39 @@ def test_clearing_one_session_leaves_the_other_alone():
     assert ask(a, "What does it say?") == {A_URL}
 
 
-def test_source_cards_escape_document_text():
+def render_source_card(source):
+    """Run the app with one past answer citing `source`; return the card's markup."""
     at = AppTest.from_file(APP, default_timeout=60)
     at.session_state["doc_loaded"] = True
-    at.session_state["messages"] = [{
-        "role": "assistant",
-        "content": "answer",
-        "sources": [Document(
-            page_content='<img src=x onerror="alert(1)"> & more',
-            metadata={
-                "page_display": "web",
-                "source_url": 'https://e.example/"><script>alert(2)</script>',
-            },
-        )],
-    }]
+    at.session_state["messages"] = [
+        {"role": "assistant", "content": "answer", "sources": [source]}
+    ]
     at.run()
-
     cards = [m.value for m in at.markdown if 'class="source-card"' in m.value]
     assert len(cards) == 1
-    card = cards[0]
+    return cards[0]
+
+
+def test_source_cards_escape_document_text():
+    card = render_source_card(Document(
+        page_content='<img src=x onerror="alert(1)"> & more',
+        metadata={
+            "page_display": "web",
+            "source_url": 'https://e.example/"><script>alert(2)</script>',
+        },
+    ))
+
     assert "<img" not in card and "<script>" not in card
     assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; more" in card
     assert "&lt;script&gt;alert(2)&lt;/script&gt;" in card
+
+
+def test_source_cards_stay_on_one_line():
+    # A blank line, even a lone "\r\r", ends the card's HTML block, and the rest
+    # would render as Markdown: here, an image loaded from another site.
+    card = render_source_card(Document(
+        page_content="Intro\r\r![x](https://e.example/pixel.png)\u2028end",
+        metadata={"page_display": 1},
+    ))
+
+    assert len(card.splitlines()) == 1
