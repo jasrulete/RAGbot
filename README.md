@@ -3,7 +3,9 @@
 Chat with a PDF or a web page. Upload a document or paste a URL, ask questions,
 and every answer cites the page (or URL) it came from.
 
-**🔗 Live demo: [ragbot-ambot.streamlit.app](https://ragbot-ambot.streamlit.app/)**
+**🔗 Live demo: [ragbot-ambot.streamlit.app](https://ragbot-ambot.streamlit.app/)**.
+Streamlit puts the demo to sleep when nobody has used it for a while; if you see
+"Zzzz", click **"Yes, get this app back up!"** and give it about a minute.
 
 ## How it works
 
