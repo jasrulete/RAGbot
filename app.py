@@ -1,7 +1,8 @@
+import html
 import streamlit as st
 import tempfile
 import os
-from rag_engine import RAGEngine
+from rag_engine import RAGEngine, load_models
 
 # ── Page config ────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -65,10 +66,11 @@ def render_sources(sources: list):
             source_label = f"Page {page}"
 
         snippet = src.page_content[:350].replace("\n", " ").strip()
+        # Document text is untrusted: escape it so it can't inject markup.
         st.markdown(
             f'<div class="source-card">'
-            f'<div class="source-label">📍 {source_label}</div>'
-            f'<div class="source-text">{snippet}…</div>'
+            f'<div class="source-label">📍 {html.escape(str(source_label))}</div>'
+            f'<div class="source-text">{html.escape(snippet)}…</div>'
             f"</div>",
             unsafe_allow_html=True,
         )
@@ -84,19 +86,18 @@ if "doc_info" not in st.session_state:
 
 
 # ── RAG Engine ─────────────────────────────────────────────────────────────
-# Cached so the embedding model (~420MB for all-mpnet-base-v2) is only loaded
-# once per server session, not on every Streamlit rerun.
+# The embedding model and the Groq client hold no user data, so they are cached
+# once per server process and shared by every visitor.
 @st.cache_resource(show_spinner=False)
-def get_engine():
-    return RAGEngine()
+def get_models():
+    return load_models()
 
-# Show a friendly message the very first time the model downloads
-if "engine_ready" not in st.session_state:
+# Each browser session gets its own engine (index, chain, chat history), so
+# visitors never see each other's documents or conversations.
+if "engine" not in st.session_state:
     with st.spinner("⚙️ Loading embedding model — this only happens once…"):
-        engine = get_engine()
-    st.session_state.engine_ready = True
-else:
-    engine = get_engine()
+        st.session_state.engine = RAGEngine(*get_models())
+engine = st.session_state.engine
 
 
 # ── Sidebar ────────────────────────────────────────────────────────────────

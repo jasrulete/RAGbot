@@ -23,7 +23,8 @@ question ──► rephrase with chat history ──► MMR retrieval ┘
    200-character overlap so sentences aren't cut off at chunk edges.
 3. **Embed and index.** `all-MiniLM-L6-v2` sentence embeddings on CPU, stored in a
    fresh Chroma collection in a temporary folder that is deleted when you load
-   another document or clear the chat.
+   another document or clear the chat. Each browser session has its own index
+   and chat history; only the embedding model and the Groq client are shared.
 4. **Retrieve.** Follow-up questions ("what about the second one?") are first
    rewritten into standalone questions using the chat history, then the
    retriever picks 5 chunks out of 10 candidates with maximal marginal relevance,
@@ -61,17 +62,26 @@ streamlit run app.py
 The first run downloads the embedding model (about 90 MB). A dev container
 config is included, so it also opens in GitHub Codespaces.
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests run the app headless with Streamlit's `AppTest` and fake models, so
+they need no Groq key and no model download. They check that two sessions each
+get answers only from their own document, and that source cards escape document
+text instead of rendering it as HTML.
+
 ## Project layout
 
 ```
 app.py          Streamlit UI: sidebar loaders, chat, source cards
 rag_engine.py   RAGEngine: loading, chunking, indexing, retrieval chain, chat history
+tests/          AppTest tests for session isolation and source-card escaping
 ```
 
 ## Limitations
 
-- **The hosted demo is shared.** The engine is cached once per server process,
-  so everyone using the live demo at the same time shares one loaded document
-  and chat history. Don't upload anything private to it; run it locally instead.
 - One document at a time: loading a new one replaces the previous index.
-- No automated tests yet.

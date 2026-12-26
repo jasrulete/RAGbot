@@ -1,5 +1,4 @@
 import os
-import shutil
 import tempfile
 from typing import List, Tuple, Optional
 
@@ -19,24 +18,38 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def load_models() -> Tuple[HuggingFaceEmbeddings, ChatGroq]:
+    """Build the embedding model and the LLM client.
+
+    Neither holds any per-user data, so one pair can be shared by every session.
+    """
+    embeddings = HuggingFaceEmbeddings(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        model_kwargs={"device": "cpu"},
+        encode_kwargs={"normalize_embeddings": True},
+    )
+    llm = ChatGroq(
+        model_name="llama-3.1-8b-instant",
+        temperature=0.1,
+        groq_api_key=os.getenv("GROQ_API_KEY"),
+        max_tokens=1024,
+    )
+    return embeddings, llm
+
+
 class RAGEngine:
-    def __init__(self):
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name="sentence-transformers/all-MiniLM-L6-v2",
-            model_kwargs={"device": "cpu"},
-            encode_kwargs={"normalize_embeddings": True},
-        )
-        self.llm = ChatGroq(
-            model_name="llama-3.1-8b-instant",
-            temperature=0.1,
-            groq_api_key=os.getenv("GROQ_API_KEY"),
-            max_tokens=1024,
-        )
+    """One user's document index, retrieval chain and chat history."""
+
+    def __init__(self, embeddings, llm):
+        self.embeddings = embeddings
+        self.llm = llm
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=1000,
             chunk_overlap=200,
         )
-        self.chroma_dir: Optional[str] = None
+        # Deleted on a new document, on clear(), or when the engine is
+        # garbage-collected.
+        self.chroma_tmp: Optional[tempfile.TemporaryDirectory] = None
         self.vectorstore: Optional[Chroma] = None
         self.chain = None
         self.chat_history: List = []
@@ -80,11 +93,13 @@ class RAGEngine:
 
         chunks = self.text_splitter.split_documents(documents)
 
-        if self.chroma_dir and os.path.isdir(self.chroma_dir):
-            shutil.rmtree(self.chroma_dir, ignore_errors=True)
-        self.chroma_dir = tempfile.mkdtemp(prefix="ragbot_chroma_")
+        if self.chroma_tmp:
+            self.chroma_tmp.cleanup()
+        self.chroma_tmp = tempfile.TemporaryDirectory(
+            prefix="ragbot_chroma_", ignore_cleanup_errors=True
+        )
 
-        self.chroma_client = chromadb.PersistentClient(path=self.chroma_dir)
+        self.chroma_client = chromadb.PersistentClient(path=self.chroma_tmp.name)
         self.vectorstore = Chroma.from_documents(
             documents=chunks,
             embedding=self.embeddings,
@@ -204,9 +219,9 @@ class RAGEngine:
     def clear(self):
         if self.vectorstore:
             self.vectorstore.delete_collection()
-        if self.chroma_dir and os.path.isdir(self.chroma_dir):
-            shutil.rmtree(self.chroma_dir, ignore_errors=True)
-        self.chroma_dir = None
+        if self.chroma_tmp:
+            self.chroma_tmp.cleanup()
+        self.chroma_tmp = None
         self.vectorstore = None
         self.chain = None
         self.chat_history = []
